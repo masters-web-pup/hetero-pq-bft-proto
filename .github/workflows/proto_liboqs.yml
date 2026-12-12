@@ -1,0 +1,44 @@
+name: HETERO-PQ-BFT Live liboqs 0.17.0 Prototype Validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  prototype-validation:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build & network dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build gcc g++ libssl-dev iproute2 iputils-ping python3-numpy
+
+      - name: Build and install liboqs 0.17.0
+        run: |
+          git clone --depth 1 --branch 0.17.0 https://github.com/open-quantum-safe/liboqs.git /tmp/liboqs
+          cmake -S /tmp/liboqs -B /tmp/liboqs/build -GNinja \
+            -DBUILD_SHARED_LIBS=ON \
+            -DOQS_BUILD_ONLY_LIB=ON \
+            -DCMAKE_INSTALL_PREFIX=/usr/local
+          ninja -C /tmp/liboqs/build
+          sudo ninja -C /tmp/liboqs/build install
+          sudo ldconfig
+
+      - name: Load sch_netem and run multi-node prototype
+        run: |
+          sudo modprobe sch_netem
+          sudo python3 proto_hotstuff_liboqs.py \
+            --liboqs /usr/local/lib/liboqs.so \
+            --out proto_validation.csv
+          cat proto_validation.csv
+
+      - name: Upload prototype validation CSV
+        uses: actions/upload-artifact@v4
+        with:
+          name: proto-validation-csv
+          path: proto_validation.csv
